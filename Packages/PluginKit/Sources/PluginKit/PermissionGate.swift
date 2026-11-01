@@ -11,7 +11,9 @@ import PluginAPI
 /// 硬规则（§6.2）：
 /// 1. 启动不调用 `request`，`request` 唯一来源是用户点击；
 /// 2. 同一 Capability 单次启动最多弹一次系统框，重复调用改为跳转系统设置；
-/// 3. 权限被收回时相关插件迁到 `missingCapabilities` 并取消其全部订阅。
+/// 3. 权限被收回时相关插件迁到 `missingCapabilities` 并取消其全部订阅；
+/// 4. 录屏捕获层观察到系统拒绝时必须 `reportCaptureDenied` 上报，基座记录全局冷却，
+///    冷却期内所有插件不再触碰 ScreenCaptureKit（macOS 15 的每个 SCK 入口都可能各弹一框）。
 @MainActor
 @Observable
 public final class PermissionGate {
@@ -29,6 +31,14 @@ public final class PermissionGate {
 
     /// 记录最近一次跳转系统设置的结果，权限页据此展示「请手动打开」的回退文案。
     public private(set) var lastOpenSettingsFailed = false
+
+    // MARK: - 录屏捕获冷却（§6.2 规则 4）
+
+    /// preflight 为 true 不代表 SCK 同意态可用（TCC 记录可能过期、Sequoia 会周期性
+    /// 要求重新确认）。此时未证明同意的每个 SCK 入口都可能各弹一框，插件捕获层一旦
+    /// 观察到拒绝就上报到这里，全局冷却期内所有插件一起安静，避免弹窗风暴。
+    public static let captureCooldownDuration: TimeInterval = 300
+    public private(set) var captureCooldownUntil: Date?
 
     public init() {
         refresh()
@@ -71,7 +81,36 @@ public final class PermissionGate {
                 outcomes[capability] = .granted
             }
         }
+        // preflight 从 false 翻 true 只可能是用户在系统设置里真的重新授权了
+        // （同意态过期的场景里 preflight 始终为 true），此时冷却可以放心解除。
+        if next[.screenCapture] == true, captureCooldownUntil != nil {
+            captureCooldownUntil = nil
+        }
         if changed { onChange?() }
+    }
+
+    /// 插件捕获层上报「系统在 SCK 同意流程里拒绝了捕获」。
+    ///
+    /// 只在 preflight 已授权时记录：未授权本就是常态，不是风暴信号。
+    /// 有意不触发 onChange——冷却不改变插件激活状态，只是捕获入口静默。
+    public func reportCaptureDenied() {
+        guard status(of: .screenCapture) else { return }
+        captureCooldownUntil = Date().addingTimeInterval(Self.captureCooldownDuration)
+    }
+
+    /// 全局捕获冷却是否生效中。惰性过期：插件调用侧用它，读时顺手清掉旧记录。
+    public func isCaptureCoolingDown() -> Bool {
+        guard let until = captureCooldownUntil else { return false }
+        if Date() >= until {
+            captureCooldownUntil = nil
+            return false
+        }
+        return true
+    }
+
+    /// 清除捕获冷却。仅在用户明确表达「再试」的入口调用（重新检测、去系统设置）。
+    private func clearCaptureCooldown() {
+        captureCooldownUntil = nil
     }
 
     // MARK: - 申请
@@ -166,6 +205,7 @@ public final class PermissionGate {
     /// 用户点「重新检测」：有些系统版本对已运行进程缓存 TCC 结果，
     /// 主动刷新一次可以立刻反映外部变化。
     public func recheck(_ capability: Capability) {
+        clearCaptureCooldown()
         refresh()
         if status(of: capability) {
             outcomes[capability] = .granted
@@ -174,6 +214,7 @@ public final class PermissionGate {
 
     /// 用户点「打开系统设置」。
     public func openSystemSettingsPane(_ capability: Capability) {
+        clearCaptureCooldown()
         openSettingsOrWarn(capability)
     }
 

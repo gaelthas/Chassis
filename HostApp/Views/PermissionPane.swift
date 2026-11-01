@@ -53,6 +53,10 @@ private struct CapabilityRow: View {
     private var restricted: Bool { environment.gate.isRestricted(capability) }
     private var consumers: Int { environment.gate.consumers(of: capability).count }
     private var outcome: PermissionGate.RequestOutcome? { environment.gate.outcomes[capability] }
+    /// 只读比较，不在渲染期改门控状态（惰性过期留给插件调用侧）。
+    private var captureCoolingDown: Bool {
+        environment.gate.captureCooldownUntil.map { Date() < $0 } ?? false
+    }
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
@@ -67,6 +71,14 @@ private struct CapabilityRow: View {
 
                 if !granted, let hint = hintKey {
                     Text(hint)
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                // 已授权但捕获层刚被 SCK 同意流程拒绝：预检无法区分这种情况，
+                // 插件已退回图标模式，这里告知用户会自动恢复，避免以为功能坏了。
+                if granted, capability == .screenCapture, captureCoolingDown {
+                    Text("permissions.hint.coolingDown")
                         .font(.caption)
                         .foregroundStyle(.orange)
                         .fixedSize(horizontal: false, vertical: true)

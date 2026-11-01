@@ -34,6 +34,14 @@ public protocol PermissionService {
 
     /// 仅允许在用户手势中调用。同一次启动内每种权限最多触发一次系统弹窗，重复调用转为跳转系统设置。
     func request(_ capability: Capability)
+
+    /// 插件捕获层观察到系统拒绝（SCK `-3801/-3808`，或未证明同意时 >1.5s 慢返回）时上报。
+    /// 基座记录全局冷却（约 300s），冷却期内所有插件不再触碰 ScreenCaptureKit——
+    /// macOS 15 上未证明同意的每个 SCK 入口都可能各弹一个系统框。
+    func reportCaptureDenied()
+
+    /// 全局录屏捕获冷却是否生效中。冷却由任一插件的拒绝上报触发，到期自动解除。
+    func isCaptureCoolingDown() -> Bool
 }
 
 // MARK: - 快捷键

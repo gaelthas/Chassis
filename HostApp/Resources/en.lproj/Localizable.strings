@@ -57,6 +57,7 @@
 "permissions.hint.waiting" = "System prompt triggered, waiting for it… If no dialog appeared, click \"Open System Settings\".";
 "permissions.hint.manual" = "macOS did not show the prompt again (it was probably denied earlier). Use \"Open System Settings\" to enable it manually.";
 "permissions.hint.restricted" = "This permission is restricted by system policy; requesting it has no effect.";
+"permissions.hint.coolingDown" = "The system recently refused a window-capture request, so plugins fell back to icon mode. Thumbnails recover automatically in a few minutes, or click \"Recheck\" to retry now.";
 "permissions.staleNote" = "If System Settings shows it enabled but this page disagrees: macOS identifies apps by code signature. When several copies exist (e.g. a build in .build and the one in /Applications), or when an ad-hoc signed build is rebuilt, macOS treats them as different apps and the grant may belong to another copy. Remove the stale entry and add the current app again, or restart the app. Input Monitoring may require a restart on some macOS versions.";
 
 /* Plugin install & per-plugin consent */

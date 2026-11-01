@@ -750,6 +750,7 @@ public final class PermissionGate {
 3. 权限被收回时，相关插件迁到 `missingCapabilities` 并**取消其全部订阅**（不能只标记状态而让订阅继续跑）。
 4. 插件**不得**在 `activate` 中调用 `request`。`activate` 只读状态。
 5. 权限从无到有后，重探测由 `didBecomeActive` 驱动，插件自动激活，**不重启进程**。
+6. **录屏捕获冷却（防弹窗风暴）**：preflight 为 true 不代表 SCK 同意态可用——TCC 记录会过期、Sequoia 会周期性要求重新确认，此时未证明同意的每个 SCK 入口（枚举一次 + 每张截图各一次）都可能各弹一框。插件捕获层观察到拒绝（`-3801/-3808`，或未证明同意时 >1.5s 慢返回）必须经 `PermissionService.reportCaptureDenied()` 上报，基座记录全局冷却（300s）；冷却期内所有插件停止触碰 SCK，到期自动恢复，「重新检测 / 打开系统设置」立即解除。
 
 ### 6.3 输入总线（InputBus）★ 核心
 

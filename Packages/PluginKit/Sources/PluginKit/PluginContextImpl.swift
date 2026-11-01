@@ -138,6 +138,14 @@ final class PluginPermissionFacade: PermissionService {
         guard declared.contains(capability), granted.contains(capability) else { return }
         gate.request(capability)
     }
+
+    func reportCaptureDenied() {
+        gate.reportCaptureDenied()
+    }
+
+    func isCaptureCoolingDown() -> Bool {
+        gate.isCaptureCoolingDown()
+    }
 }
 
 /// 通知门面：给每一次投递打上 owner，便于节流统计与点击路由。
