@@ -38,15 +38,24 @@ public final class PluginInstaller {
 
     public let pluginsDirectory: URL
 
-    public init(hostVersion: String, defaults: UserDefaults = .standard) {
+    /// `pluginsDirectory` 只给开发期工具用：不传就走用户真实的安装目录。
+    ///
+    /// PluginCheck / MarketCheck 必须传临时目录——它们「装完再卸」的收尾会删掉目标目录，
+    /// 若指向真实目录，用户装着的同名插件会被连文件一起删掉（基座里的记录还在，
+    /// 表现就是市场页显示已安装、插件页却没有它）。
+    public init(hostVersion: String, defaults: UserDefaults = .standard, pluginsDirectory customDirectory: URL? = nil) {
         self.hostVersion = hostVersion
         self.defaults = defaults
 
-        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-            ?? FileManager.default.temporaryDirectory
-        let base = support
-            .appendingPathComponent(Bundle.main.bundleIdentifier ?? "com.gaelthas.chassis", isDirectory: true)
-        pluginsDirectory = base.appendingPathComponent("Plugins", isDirectory: true)
+        if let customDirectory {
+            pluginsDirectory = customDirectory
+        } else {
+            let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+                ?? FileManager.default.temporaryDirectory
+            let base = support
+                .appendingPathComponent(Bundle.main.bundleIdentifier ?? "com.gaelthas.chassis", isDirectory: true)
+            pluginsDirectory = base.appendingPathComponent("Plugins", isDirectory: true)
+        }
         try? FileManager.default.createDirectory(at: pluginsDirectory, withIntermediateDirectories: true)
     }
 

@@ -33,7 +33,13 @@ struct MarketCheckMain {
             settings.allowThirdPartyPlugins = true
 
             let logStore = LogStore()
-            let installer = PluginInstaller(hostVersion: hostVersion)
+            // 走临时安装目录：本工具最后会卸载它装进来的插件，
+            // 指向真实目录就会把用户装着的同名插件删掉。
+            let sandbox = FileManager.default.temporaryDirectory
+                .appendingPathComponent("chassis-marketcheck-\(UUID().uuidString)", isDirectory: true)
+            defer { try? FileManager.default.removeItem(at: sandbox) }
+
+            let installer = PluginInstaller(hostVersion: hostVersion, defaults: suite, pluginsDirectory: sandbox)
             let loader = ExternalPluginLoader(hostVersion: hostVersion, logStore: logStore)
             let registry = PluginRegistry(
                 settings: settings,

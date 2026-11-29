@@ -23,7 +23,13 @@ struct PluginCheckMain {
 
         do {
             let hostVersion = "1.0.0"
-            let installer = PluginInstaller(hostVersion: hostVersion)
+            // 工具只用临时目录：真实安装目录里可能有用户正装着的插件，
+            // 本工具最后的「卸载」会把同名包连文件一起删掉。
+            let sandbox = FileManager.default.temporaryDirectory
+                .appendingPathComponent("chassis-plugincheck-\(UUID().uuidString)", isDirectory: true)
+            defer { try? FileManager.default.removeItem(at: sandbox) }
+
+            let installer = PluginInstaller(hostVersion: hostVersion, pluginsDirectory: sandbox)
             let policy = PluginInstallPolicy(allowedTeamIDs: [], allowThirdParty: true)
 
             let staged = try installer.inspect(url: url, policy: policy)
