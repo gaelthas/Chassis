@@ -173,3 +173,7 @@
 "about.plugins.count %lld %lld" = "%1$lld enabled / %2$lld installed";
 "about.exportDiagnostics" = "Export Diagnostics";
 "about.checkUpdates" = "Check for Updates";
+
+/* Plugin list: an already-loaded plugin was updated and needs a restart */
+"plugins.restartRequired" = "Restart to Apply";
+"plugins.restartRequired.help" = "The new version is already on disk, but Chassis keeps running the previously loaded code (libraries are never unloaded). Quit and reopen Chassis to apply it. Plugins that were never enabled are unaffected.";

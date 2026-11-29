@@ -178,6 +178,17 @@ private struct PluginRow: View {
                             )
                             .foregroundStyle(official ? Color.secondary : Color.orange)
                     }
+                    // 只挂在「已经加载过、文件又被替换」的插件上：
+                    // 从未启用过的插件下次启用直接读新代码，不需要重启。
+                    if environment.pluginsNeedingRestart.contains(entry.id) {
+                        Label("plugins.restartRequired", systemImage: "arrow.clockwise")
+                            .font(.caption2)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 1)
+                            .background(Color.orange.opacity(0.16), in: Capsule())
+                            .foregroundStyle(Color.orange)
+                            .help(Text("plugins.restartRequired.help"))
+                    }
                 }
 
                 HStack(spacing: 6) {

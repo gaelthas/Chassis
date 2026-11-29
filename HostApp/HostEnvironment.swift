@@ -28,6 +28,9 @@ final class HostEnvironment {
     /// 开机自启注册失败的说明；为空表示无错误。
     var launchAtLoginError: String?
     var lastOpenSettingsFailed = false
+    /// 已加载、但磁盘文件已被替换的插件：改动要重启基座才生效。
+    /// 从未启用过的插件不在里面——它们下次启用时直接读新文件。
+    private(set) var pluginsNeedingRestart: Set<String> = []
 
     private var bootstrapped = false
 
@@ -116,6 +119,13 @@ final class HostEnvironment {
     /// 重新扫描安装目录：安装、升级、卸载后调用。
     func refreshExternalPlugins() {
         let records = installer.records
+        // 只有「本进程已 dlopen 过 + 磁盘文件已变」的插件才提示重启：
+        // 动态库一旦加载就不会卸载（dlclose 对 Swift 运行时不安全），旧镜像会一直用到退出。
+        pluginsNeedingRestart = Set(
+            records
+                .filter { externalLoader.isOutdated(record: $0) }
+                .map(\.id)
+        )
         registry.registerExternal(externalLoader.registrations(from: records))
         // 安装/升级后重新求值：升级不应把已启用的插件留成 disabled。
         registry.reconcile()

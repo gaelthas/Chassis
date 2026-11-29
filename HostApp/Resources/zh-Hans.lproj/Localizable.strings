@@ -173,3 +173,7 @@
 "about.plugins.count %lld %lld" = "%1$lld 个已启用 / %2$lld 个已安装";
 "about.exportDiagnostics" = "导出诊断信息";
 "about.checkUpdates" = "检查更新";
+
+/* 插件列表：已加载的插件被更新后需要重启才生效 */
+"plugins.restartRequired" = "重启后生效";
+"plugins.restartRequired.help" = "新版本已经写到磁盘，但基座里跑的仍是旧代码（动态库加载后不会卸载）。退出并重新打开 Chassis 才会生效；从未启用过的插件不受影响。";

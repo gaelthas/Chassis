@@ -38,6 +38,22 @@ public final class ExternalPluginLoader {
         let vtable: UnsafeMutablePointer<chassis_plugin_v1>?
         /// Swift 插件（与基座共享 PluginAPI 类型，无需桥接）
         let swiftEntry: (@convention(c) () -> UnsafeMutableRawPointer?)?
+        /// 加载时的磁盘指纹。文件被替换后内存里仍是旧镜像，只能靠它判断「要不要重启」。
+        let stamp: FileStamp?
+    }
+
+    /// 用「大小 + 修改时间」给可执行文件做指纹：安装器是覆盖写还是换文件都无所谓，
+    /// 两种情况指纹都会变。不用 inode——同一个路径被覆盖写时 inode 不变。
+    private struct FileStamp: Equatable {
+        let size: Int
+        let modified: Date?
+
+        init?(url: URL) {
+            guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
+                  let size = attributes[.size] as? Int else { return nil }
+            self.size = size
+            self.modified = attributes[.modificationDate] as? Date
+        }
     }
 
     private let hostVersion: String
@@ -127,17 +143,8 @@ public final class ExternalPluginLoader {
     private func loadLibrary(record: InstalledPluginRecord) throws -> LoadedLibrary {
         if let cached = libraries[record.path] { return cached }
 
-        let bundleURL = URL(fileURLWithPath: record.path)
-        let executableName = (Bundle(url: bundleURL)?.infoDictionary?["CFBundleExecutable"] as? String)
-            ?? record.id.split(separator: ".").last.map(String.init)
-            ?? record.id
-        let candidates = [
-            bundleURL.appendingPathComponent("Contents/MacOS/\(executableName)"),
-            bundleURL.appendingPathComponent("Contents/MacOS/Plugin"),
-        ]
-        guard let libraryURL = candidates.first(where: { FileManager.default.fileExists(atPath: $0.path) }) else {
-            throw LoadError.libraryMissing(candidates.map(\.path).joined(separator: " | "))
-        }
+        let libraryURL = try executableURL(for: record)
+        let stamp = FileStamp(url: libraryURL)
 
         guard let handle = dlopen(libraryURL.path, RTLD_NOW | RTLD_LOCAL) else {
             let message = String(cString: dlerror() ?? UnsafeMutablePointer<CChar>.allocate(capacity: 0))
@@ -146,7 +153,7 @@ public final class ExternalPluginLoader {
         if let swiftSymbol = dlsym(handle, "chassis_swift_plugin_entry") {
             typealias SwiftEntry = @convention(c) () -> UnsafeMutableRawPointer?
             let entry = unsafeBitCast(swiftSymbol, to: SwiftEntry.self)
-            let loaded = LoadedLibrary(handle: handle, vtable: nil, swiftEntry: entry)
+            let loaded = LoadedLibrary(handle: handle, vtable: nil, swiftEntry: entry, stamp: stamp)
             libraries[record.path] = loaded
             logStore.append(level: .info, pluginID: record.id, message: "Swift 插件动态库已加载")
             return loaded
@@ -164,10 +171,38 @@ public final class ExternalPluginLoader {
             throw LoadError.abiMismatch(0)
         }
 
-        let loaded = LoadedLibrary(handle: handle, vtable: vtable, swiftEntry: nil)
+        let loaded = LoadedLibrary(handle: handle, vtable: vtable, swiftEntry: nil, stamp: stamp)
         libraries[record.path] = loaded
         logStore.append(level: .info, pluginID: record.id, message: "外部插件动态库已加载")
         return loaded
+    }
+
+    private func executableURL(for record: InstalledPluginRecord) throws -> URL {
+        let bundleURL = URL(fileURLWithPath: record.path)
+        let executableName = (Bundle(url: bundleURL)?.infoDictionary?["CFBundleExecutable"] as? String)
+            ?? record.id.split(separator: ".").last.map(String.init)
+            ?? record.id
+        let candidates = [
+            bundleURL.appendingPathComponent("Contents/MacOS/\(executableName)"),
+            bundleURL.appendingPathComponent("Contents/MacOS/Plugin"),
+        ]
+        guard let libraryURL = candidates.first(where: { FileManager.default.fileExists(atPath: $0.path) }) else {
+            throw LoadError.libraryMissing(candidates.map(\.path).joined(separator: " | "))
+        }
+        return libraryURL
+    }
+
+    /// 本进程已经 `dlopen` 过这个插件，且磁盘上的库与内存里的不是同一份。
+    ///
+    /// 只有这种插件需要「重启后生效」：`dlclose` 对 Swift 运行时不安全，基座从不卸载动态库，
+    /// 所以旧镜像会一直用到退出为止。反过来，**从没启用过的插件**根本没被加载过，
+    /// 下次启用时读的就是新文件——不该给它挂重启提示。
+    public func isOutdated(record: InstalledPluginRecord) -> Bool {
+        guard let loaded = libraries[record.path] else { return false }
+        guard let url = try? executableURL(for: record) else { return true }
+        // 文件都没了（刚被卸载）也算「内存里的东西已经和磁盘不一致」。
+        guard let current = FileStamp(url: url) else { return true }
+        return current != loaded.stamp
     }
 }
 
